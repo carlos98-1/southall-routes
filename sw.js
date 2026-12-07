@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, network-first routes.json, never cache map tiles.
-const CACHE = 'southall-routes-v1';
+const CACHE = 'southall-routes-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'routes.json'];
 const LIB = 'https://unpkg.com/maplibre-gl@';
 

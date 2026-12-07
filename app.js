@@ -194,11 +194,12 @@ function initMap() {
   }
   const c = data?.centre || { lng: -0.376, lat: 51.51 };
   map = new maplibregl.Map({
-    container: 'map', style: STYLE_URL, center: [c.lng, c.lat], zoom: 13,
+    container: 'map', style: STYLE_URL, center: [c.lng, c.lat], zoom: 13, maxPitch: 70,
     attributionControl: { compact: true },
   });
   mapReady = new Promise((resolve) => {
     map.on('load', () => {
+      style3d();
       map.addSource('driven', { type: 'geojson', data: emptyLine() });
       map.addSource('remaining', { type: 'geojson', data: emptyLine() });
       map.addSource('reroute', { type: 'geojson', data: emptyLine() });
@@ -386,7 +387,7 @@ function startNav(sim) {
   }
   userMarker.setLngLat(route.geometry[0]).addTo(map);
   map.setPadding({ top: Math.round(window.innerHeight * 0.35), bottom: 80, left: 0, right: 0 });
-  map.jumpTo({ center: route.geometry[0], zoom: 17, pitch: 45, bearing: bearing(route.geometry[0], route.geometry[1]) });
+  map.jumpTo({ center: route.geometry[0], ...navView(), bearing: bearing(route.geometry[0], route.geometry[1]) });
   setSource('driven', null);
   setSource('remaining', route.geometry);
   renderBanner();
@@ -477,7 +478,7 @@ function onPosition(pos) {
   userMarker.setLngLat(here).setRotation(heading);
   nav.lastFix = { here, heading };
   if (nav.following) {
-    map.easeTo({ center: here, bearing: heading, pitch: 45, zoom: 17, duration: nav.sim ? SIM_INTERVAL / nav.speedMult : 900, easing: (t) => t });
+    map.easeTo({ center: here, bearing: heading, ...navView(), duration: nav.sim ? SIM_INTERVAL / nav.speedMult : 900, easing: (t) => t });
   }
 
   // Route drawing.
@@ -594,7 +595,7 @@ function bindUi() {
     if (!nav) return;
     nav.following = true;
     $('btn-recentre').classList.add('hidden');
-    if (nav.lastFix) map.easeTo({ center: nav.lastFix.here, bearing: nav.lastFix.heading, pitch: 45, zoom: 17, duration: 600 });
+    if (nav.lastFix) map.easeTo({ center: nav.lastFix.here, bearing: nav.lastFix.heading, ...navView(), duration: 600 });
   });
   $('btn-mute').addEventListener('click', () => {
     muted = !muted;
@@ -602,11 +603,38 @@ function bindUi() {
     if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
     updateMuteBtn();
   });
+  $('btn-view').addEventListener('click', () => {
+    view3d = !view3d;
+    localStorage.setItem('view3d', view3d ? '1' : '0');
+    applyView();
+    if (nav?.lastFix && nav.following) map.easeTo({ center: nav.lastFix.here, bearing: nav.lastFix.heading, ...navView(), duration: 600 });
+  });
   $('btn-speed').addEventListener('click', () => {
     if (!nav) return;
     nav.speedMult = nav.speedMult === 1 ? 4 : 1;
     $('btn-speed').textContent = `${nav.speedMult}x`;
   });
+}
+
+/* ---------------- 3D view ---------------- */
+let view3d = localStorage.getItem('view3d') !== '0';
+const navView = () => (view3d ? { pitch: 60, zoom: 17.5 } : { pitch: 0, zoom: 17 });
+
+// Make the style's extruded buildings stand out: shade by height, add a sky.
+function style3d() {
+  if (map.getLayer('building-3d')) {
+    map.setPaintProperty('building-3d', 'fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 0],
+      0, '#e4ddd3', 10, '#c9c2ba', 25, '#9aa3ae', 60, '#6b7785']);
+    map.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.9);
+    map.setPaintProperty('building-3d', 'fill-extrusion-vertical-gradient', true);
+  }
+  if (map.setSky) map.setSky({ 'sky-color': '#9ec5f0', 'horizon-color': '#e8f1fb', 'fog-color': '#f2f4f7', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.8 });
+  applyView();
+}
+
+function applyView() {
+  $('btn-view').textContent = view3d ? '3D' : '2D';
+  if (map?.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', view3d ? 'visible' : 'none');
 }
 
 async function main() {
