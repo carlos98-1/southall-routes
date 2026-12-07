@@ -1,0 +1,637 @@
+/* Southall Test Routes: route list, overview and turn-by-turn navigation. */
+'use strict';
+
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving/';
+const SIM_SPEED = 13.4;          // m/s, about 30 mph
+const SIM_INTERVAL = 500;        // ms between fake fixes
+const FAR_ANNOUNCE = 200;        // m
+const NEAR_ANNOUNCE = 30;        // m
+const OFF_ROUTE_M = 40;
+const BACK_ON_M = 25;
+const MAX_ACCURACY = 50;
+const REROUTE_THROTTLE = 15000;
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+let data = null;
+let map = null;
+let mapReady = null;           // Promise resolved when the style has loaded
+let route = null;              // current route object (with derived fields)
+let overlayMarkers = [];
+let userMarker = null;
+let nav = null;                // active navigation state
+let wakeLock = null;
+let muted = localStorage.getItem('muted') === '1';
+let enVoice = null;
+
+/* ---------------- storage ---------------- */
+function getPracticed() {
+  try { return JSON.parse(localStorage.getItem('practiced') || '{}'); } catch { return {}; }
+}
+function setPracticed(id, on) {
+  const p = getPracticed();
+  if (on) p[id] = new Date().toISOString(); else delete p[id];
+  localStorage.setItem('practiced', JSON.stringify(p));
+}
+
+/* ---------------- formatting ---------------- */
+function fmtDist(m) {
+  const miles = m / 1609.344;
+  if (miles < 0.1) return `${Math.max(10, Math.round((m * 1.09361) / 10) * 10)} yd`;
+  return `${miles.toFixed(1)} mi`;
+}
+function spokenDist(m) {
+  const miles = m / 1609.344;
+  if (miles < 0.1) return `${Math.max(10, Math.round((m * 1.09361) / 10) * 10)} yards`;
+  const v = miles.toFixed(1);
+  return `${v} ${v === '1.0' ? 'mile' : 'miles'}`;
+}
+function fmtDuration(s) {
+  const min = Math.round(s / 60);
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+function fmtClock(d) {
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function lowerFirst(s) { return s ? s[0].toLowerCase() + s.slice(1) : s; }
+
+const ICONS = {
+  'left': '↰', 'right': '↱', 'slight left': '↖', 'slight right': '↗',
+  'sharp left': '↙', 'sharp right': '↘', 'straight': '↑', 'uturn': '↶',
+};
+function maneuverIcon(step) {
+  if (!step) return '↑';
+  if (step.type === 'arrive') return '⚑︎';
+  if (step.type === 'roundabout' || step.type === 'rotary' || step.type === 'roundabout turn') return '↻';
+  return ICONS[step.modifier] || '↑';
+}
+
+/* ---------------- geometry ---------------- */
+const R = 6371008.8;
+const toRad = (d) => (d * Math.PI) / 180;
+const toDeg = (r) => (r * 180) / Math.PI;
+function haversine(a, b) {
+  const dLat = toRad(b[1] - a[1]), dLng = toRad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearing(a, b) {
+  const y = Math.sin(toRad(b[0] - a[0])) * Math.cos(toRad(b[1]));
+  const x = Math.cos(toRad(a[1])) * Math.sin(toRad(b[1])) - Math.sin(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.cos(toRad(b[0] - a[0]));
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+function offsetPoint(p, distM, brg) {
+  const d = distM / R, b = toRad(brg), lat1 = toRad(p[1]), lng1 = toRad(p[0]);
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
+  const lng2 = lng1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return [toDeg(lng2), toDeg(lat2)];
+}
+
+// Prepare a route: local metric coordinates, cumulative distances, step positions along the line.
+function prepareRoute(r) {
+  const g = r.geometry;
+  const lat0 = g[0][1], lng0 = g[0][0];
+  const kx = Math.cos(toRad(lat0)) * 111320, ky = 110574;
+  const toXY = (p) => [(p[0] - lng0) * kx, (p[1] - lat0) * ky];
+  const xy = g.map(toXY);
+  const cum = [0];
+  for (let i = 1; i < g.length; i++) cum.push(cum[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
+  r._xy = xy; r._cum = cum; r._len = cum[cum.length - 1]; r._toXY = toXY;
+  r._fromXY = (q) => [q[0] / kx + lng0, q[1] / ky + lat0];
+  // Locate each step along the route in order (first close match going forward).
+  let from = 0;
+  r._stepAlong = r.steps.map((s, k) => {
+    if (k === 0) return 0;
+    if (k === r.steps.length - 1 && s.type === 'arrive') return r._len;
+    const res = projectRange(r, toXY(s.location), from, g.length - 2, 5);
+    from = res.seg;
+    return res.along;
+  });
+}
+
+function projectSeg(r, q, i) {
+  const a = r._xy[i], b = r._xy[i + 1];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const L2 = dx * dx + dy * dy;
+  let t = L2 ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const px = a[0] + t * dx, py = a[1] + t * dy;
+  return { dist: Math.hypot(q[0] - px, q[1] - py), along: r._cum[i] + t * Math.sqrt(L2), seg: i, pt: [px, py] };
+}
+// Nearest projection over segments [lo, hi]; if firstWithin is given, return the first segment closer than that.
+function projectRange(r, q, lo, hi, firstWithin) {
+  let best = null;
+  for (let i = Math.max(0, lo); i <= Math.min(hi, r._xy.length - 2); i++) {
+    const p = projectSeg(r, q, i);
+    if (firstWithin != null && p.dist < firstWithin) return p;
+    if (!best || p.dist < best.dist) best = p;
+  }
+  return best || projectSeg(r, q, 0);
+}
+function segAtAlong(r, along) {
+  const c = r._cum;
+  let lo = 0, hi = c.length - 1;
+  while (lo < hi - 1) { const m = (lo + hi) >> 1; if (c[m] <= along) lo = m; else hi = m; }
+  return Math.min(lo, c.length - 2);
+}
+function pointAtAlong(r, along) {
+  along = Math.max(0, Math.min(r._len, along));
+  const i = segAtAlong(r, along);
+  const segLen = r._cum[i + 1] - r._cum[i];
+  const t = segLen ? (along - r._cum[i]) / segLen : 0;
+  const a = r.geometry[i], b = r.geometry[i + 1];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+// Snap a position to the route, searching forward from the last segment.
+function snap(r, lngLat, lastSeg, heading, maxAdvance = 500) {
+  const q = r._toXY(lngLat);
+  if (lastSeg == null) {
+    // First fix: prefer the earliest part of the route we are close to (loops start = end).
+    return projectRange(r, q, 0, r._xy.length - 2, 40);
+  }
+  const lo = Math.max(0, lastSeg - 2);
+  let hi = lastSeg;
+  const limit = r._cum[lastSeg] + maxAdvance;
+  while (hi < r._xy.length - 2 && r._cum[hi + 1] < limit) hi++;
+  const local = projectRange(r, q, lo, hi);
+  if (local.dist <= 60) return local;
+  // Global fallback: nearest segment anywhere, but if we know our heading, ignore segments
+  // pointing the other way (stops jumps onto out-and-back or overlapping sections).
+  let global = null;
+  for (let i = 0; i < r._xy.length - 1; i++) {
+    if (heading != null) {
+      const diff = Math.abs(((bearing(r.geometry[i], r.geometry[i + 1]) - heading + 540) % 360) - 180);
+      if (diff > 60) continue;
+    }
+    const p = projectSeg(r, q, i);
+    if (!global || p.dist < global.dist) global = p;
+  }
+  return global && global.dist < local.dist - 20 ? global : local;
+}
+function coordsBetween(r, a, b) {
+  const out = [pointAtAlong(r, a)];
+  for (let i = segAtAlong(r, a) + 1; i < r._cum.length && r._cum[i] < b; i++) out.push(r.geometry[i]);
+  out.push(pointAtAlong(r, b));
+  return out;
+}
+
+/* ---------------- map ---------------- */
+const emptyLine = () => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: [] }, properties: {} });
+function lineFeature(coords) { return { type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }; }
+
+function initMap() {
+  if (typeof maplibregl === 'undefined') {
+    $('home-msg').textContent = 'Map library failed to load. Check your connection.';
+    mapReady = Promise.reject(new Error('maplibre missing'));
+    mapReady.catch(() => {});
+    return;
+  }
+  const c = data?.centre || { lng: -0.376, lat: 51.51 };
+  map = new maplibregl.Map({
+    container: 'map', style: STYLE_URL, center: [c.lng, c.lat], zoom: 13,
+    attributionControl: { compact: true },
+  });
+  mapReady = new Promise((resolve) => {
+    map.on('load', () => {
+      map.addSource('driven', { type: 'geojson', data: emptyLine() });
+      map.addSource('remaining', { type: 'geojson', data: emptyLine() });
+      map.addSource('reroute', { type: 'geojson', data: emptyLine() });
+      map.addLayer({ id: 'driven', type: 'line', source: 'driven', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa0a6', 'line-width': 8 } });
+      map.addLayer({ id: 'remaining-casing', type: 'line', source: 'remaining', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0d47a1', 'line-width': 11 } });
+      map.addLayer({ id: 'remaining', type: 'line', source: 'remaining', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a73e8', 'line-width': 7 } });
+      map.addLayer({ id: 'reroute', type: 'line', source: 'reroute', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#f29900', 'line-width': 6, 'line-dasharray': [1.5, 1.5] } });
+      resolve();
+    });
+  });
+  const stopFollow = (e) => {
+    if (nav && e.originalEvent) { nav.following = false; $('btn-recentre').classList.remove('hidden'); }
+  };
+  map.on('dragstart', stopFollow);
+  map.on('zoomstart', stopFollow);
+  map.on('rotatestart', stopFollow);
+}
+function setSource(id, coords) {
+  const src = map && map.getSource(id);
+  if (src) src.setData(coords && coords.length > 1 ? lineFeature(coords) : emptyLine());
+}
+function clearOverlays() {
+  overlayMarkers.forEach((m) => m.remove());
+  overlayMarkers = [];
+}
+
+/* ---------------- screens ---------------- */
+function show(screen) {
+  $('home').classList.toggle('hidden', screen !== 'home');
+  $('overview').classList.toggle('hidden', screen !== 'overview');
+  $('nav').classList.toggle('hidden', screen !== 'nav');
+  if (map) requestAnimationFrame(() => map.resize());
+}
+
+function renderHome() {
+  const list = $('route-list');
+  const practiced = getPracticed();
+  $('centre-name').textContent = data.centre ? `${data.centre.name}${data.centre.address ? ', ' + data.centre.address : ''}` : '';
+  list.innerHTML = '';
+  if (!data.routes.length) $('home-msg').textContent = 'No routes yet.';
+  for (const r of data.routes) {
+    const li = document.createElement('li');
+    li.className = 'route-item';
+    const conf = (r.confidence || 'unknown').toLowerCase();
+    li.innerHTML = `
+      <div class="route-main">
+        <div class="route-name">${esc(r.name)}</div>
+        <div class="route-meta">
+          <span>${(r.distance_m / 1609.344).toFixed(1)} mi</span>
+          <span>${fmtDuration(r.duration_s)}</span>
+          <span class="badge ${esc(conf)}">${esc(conf)}</span>
+          ${r.source_url ? `<a href="${esc(r.source_url)}" target="_blank" rel="noopener">source</a>` : ''}
+        </div>
+      </div>
+      <label class="practiced"><input type="checkbox" ${practiced[r.id] ? 'checked' : ''}>practiced</label>`;
+    li.querySelector('a')?.addEventListener('click', (e) => e.stopPropagation());
+    const label = li.querySelector('label');
+    label.addEventListener('click', (e) => e.stopPropagation());
+    label.querySelector('input').addEventListener('change', (e) => setPracticed(r.id, e.target.checked));
+    li.addEventListener('click', () => openRoute(r.id));
+    list.appendChild(li);
+  }
+}
+
+async function openRoute(id, opts = {}) {
+  const r = data.routes.find((x) => x.id === id);
+  if (!r) { $('home-msg').textContent = `Route "${id}" not found.`; return false; }
+  if (!r._cum) prepareRoute(r);
+  route = r;
+  show('overview');
+  $('ov-name').textContent = r.name;
+  $('ov-meta').textContent = `${(r.distance_m / 1609.344).toFixed(1)} mi · ${fmtDuration(r.duration_s)} · ${r.confidence || 'unknown'} confidence`;
+  $('ov-notes').textContent = r.notes || '';
+  const hzList = $('hz-list');
+  hzList.innerHTML = '';
+  $('hz-heading').textContent = r.hazards.length ? `Hazards (${r.hazards.length})` : 'No hazards listed';
+  const popups = r.hazards.map((h) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="hz-marker hz-dot">!</span><span>${esc(h.note)}</span>`;
+    const entry = { li, marker: null, popup: null };
+    li.addEventListener('click', () => {
+      if (!entry.marker) return;
+      map.flyTo({ center: [h.lng, h.lat], zoom: 16 });
+      if (!entry.popup.isOpen()) entry.marker.togglePopup();
+    });
+    hzList.appendChild(li);
+    return entry;
+  });
+  try { await mapReady; } catch { return true; }
+  if (route !== r) return true;
+  clearOverlays();
+  setSource('driven', null);
+  setSource('reroute', null);
+  setSource('remaining', r.geometry);
+  const startEl = document.createElement('div');
+  startEl.className = 'start-marker';
+  overlayMarkers.push(new maplibregl.Marker({ element: startEl }).setLngLat(r.geometry[0]).addTo(map));
+  r.hazards.forEach((h, i) => {
+    const el = document.createElement('div');
+    el.className = 'hz-marker';
+    el.textContent = '!';
+    const popup = new maplibregl.Popup({ offset: 18 }).setText(h.note);
+    const m = new maplibregl.Marker({ element: el }).setLngLat([h.lng, h.lat]).setPopup(popup).addTo(map);
+    overlayMarkers.push(m);
+    popups[i].marker = m; popups[i].popup = popup;
+  });
+  if (!opts.skipFit) fitRoute();
+  return true;
+}
+function fitRoute() {
+  const b = new maplibregl.LngLatBounds();
+  route.geometry.forEach((p) => b.extend(p));
+  const panel = document.querySelector('.ov-panel');
+  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  map.fitBounds(b, { padding: { top: 90, bottom: (panel?.offsetHeight || 200) + 20, left: 30, right: 30 }, pitch: 0, bearing: 0, duration: 600 });
+}
+
+/* ---------------- speech ---------------- */
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const voices = speechSynthesis.getVoices();
+  enVoice = voices.find((v) => /en[-_]GB/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) {
+  pickVoice();
+  speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
+}
+function speak(text, force) {
+  if ((muted && !force) || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-GB';
+    if (enVoice) u.voice = enVoice;
+    speechSynthesis.speak(u);
+  } catch { /* ignore */ }
+}
+function updateMuteBtn() { $('btn-mute').textContent = muted ? 'Muted' : 'Voice on'; }
+
+/* ---------------- wake lock ---------------- */
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch { /* not supported or refused */ }
+}
+function releaseWakeLock() { try { wakeLock?.release(); } catch {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (nav && document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
+});
+
+/* ---------------- navigation ---------------- */
+function startNav(sim) {
+  if (!route) return;
+  stopNav();
+  nav = {
+    sim, lastSeg: null, progress: 0, following: true, offCount: 0, offRoute: false,
+    lastReroute: 0, announced: route.steps.map(() => ({ far: false, near: false })),
+    startTime: Date.now(), arrived: false, speedMult: 1, lastFix: null,
+  };
+  clearOverlays();
+  setSource('reroute', null);
+  $('offroute').classList.add('hidden');
+  $('gps-msg').classList.add('hidden');
+  $('btn-recentre').classList.add('hidden');
+  $('btn-speed').classList.toggle('hidden', !sim);
+  $('btn-speed').textContent = '1x';
+  updateMuteBtn();
+  show('nav');
+  // Hazard markers stay visible during navigation.
+  route.hazards.forEach((h) => {
+    const el = document.createElement('div');
+    el.className = 'hz-marker';
+    el.textContent = '!';
+    overlayMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([h.lng, h.lat])
+      .setPopup(new maplibregl.Popup({ offset: 18 }).setText(h.note)).addTo(map));
+  });
+  if (!userMarker) {
+    const el = document.createElement('div');
+    el.className = 'user-marker';
+    el.innerHTML = '<svg viewBox="0 0 44 44" width="44" height="44"><circle cx="22" cy="22" r="20" fill="rgba(26,115,232,.18)"/><path d="M22 6 L34 34 L22 27 L10 34 Z" fill="#1a73e8" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
+    userMarker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' });
+  }
+  userMarker.setLngLat(route.geometry[0]).addTo(map);
+  map.setPadding({ top: Math.round(window.innerHeight * 0.35), bottom: 80, left: 0, right: 0 });
+  map.jumpTo({ center: route.geometry[0], zoom: 17, pitch: 45, bearing: bearing(route.geometry[0], route.geometry[1]) });
+  setSource('driven', null);
+  setSource('remaining', route.geometry);
+  renderBanner();
+  requestWakeLock();
+  if (sim) startSim();
+  else startGps();
+}
+
+function stopNav() {
+  if (!nav) return;
+  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  if (nav.simTimer) clearInterval(nav.simTimer);
+  nav = null;
+  releaseWakeLock();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  userMarker?.remove();
+  setSource('reroute', null);
+}
+
+function gpsMessage(text) {
+  const el = $('gps-msg');
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
+
+function startGps() {
+  if (!('geolocation' in navigator)) {
+    gpsMessage('GPS is not available on this device or browser. Try "Preview drive" instead.');
+    return;
+  }
+  if (!window.isSecureContext) gpsMessage('Location needs a secure (https) page.');
+  else gpsMessage('Waiting for GPS…');
+  nav.watchId = navigator.geolocation.watchPosition(
+    (pos) => { if (nav && !nav.sim) { gpsMessage(''); onPosition(pos); } },
+    (err) => {
+      if (!nav) return;
+      if (err.code === 1) {
+        gpsMessage('Location permission denied. Allow location for this site (iPhone: Settings > Privacy & Security > Location Services > Safari Websites), then try again.');
+      } else if (err.code === 2) {
+        gpsMessage('GPS position unavailable. Move somewhere with a clear view of the sky.');
+      } else {
+        gpsMessage('Still waiting for GPS…');
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
+  );
+}
+
+// The single position handler used by both real GPS and the preview simulator.
+function onPosition(pos) {
+  if (!nav || nav.arrived) return;
+  const c = pos.coords;
+  const here = [c.longitude, c.latitude];
+  const accurate = c.accuracy == null || c.accuracy <= MAX_ACCURACY;
+  const speed = c.speed != null && !Number.isNaN(c.speed) ? c.speed : null;
+  const gpsHeading = speed != null && speed > 1.5 && c.heading != null && !Number.isNaN(c.heading) ? c.heading : null;
+  // Forward search window: how far we could plausibly have driven since the last fix (50 m/s + slack).
+  const dt = nav.lastTs != null ? Math.max(0, (pos.timestamp - nav.lastTs) / 1000) : 10;
+  const s = snap(route, here, nav.lastSeg, gpsHeading, Math.min(500, 100 + dt * 50));
+  nav.lastTs = pos.timestamp;
+
+  // Only advance progress on decent fixes (or the first fix).
+  if (accurate || nav.lastSeg == null) {
+    if (!nav.offRoute || s.dist < OFF_ROUTE_M) {
+      nav.lastSeg = s.seg;
+      nav.progress = s.along;
+    }
+  }
+
+  // Off-route detection.
+  if (accurate) {
+    if (s.dist > OFF_ROUTE_M) nav.offCount++;
+    else nav.offCount = 0;
+    if (!nav.offRoute && nav.offCount >= 2) {
+      nav.offRoute = true;
+      $('offroute').classList.remove('hidden');
+      speak('You are off route');
+    } else if (nav.offRoute && s.dist < BACK_ON_M) {
+      nav.offRoute = false;
+      $('offroute').classList.add('hidden');
+      setSource('reroute', null);
+    }
+    if (nav.offRoute) maybeReroute(here);
+  }
+
+  // Marker and camera.
+  const heading = gpsHeading != null ? gpsHeading : bearing(route.geometry[s.seg], route.geometry[s.seg + 1]);
+  userMarker.setLngLat(here).setRotation(heading);
+  nav.lastFix = { here, heading };
+  if (nav.following) {
+    map.easeTo({ center: here, bearing: heading, pitch: 45, zoom: 17, duration: nav.sim ? SIM_INTERVAL / nav.speedMult : 900, easing: (t) => t });
+  }
+
+  // Route drawing.
+  setSource('driven', coordsBetween(route, 0, nav.progress));
+  setSource('remaining', coordsBetween(route, nav.progress, route._len));
+
+  // Stats.
+  const remaining = Math.max(0, route._len - nav.progress);
+  const remainingS = route.duration_s * (remaining / route._len);
+  $('st-remain').textContent = fmtDist(remaining);
+  $('st-eta').textContent = fmtClock(new Date(Date.now() + remainingS * 1000));
+  $('st-speed').textContent = speed != null ? Math.round(speed * 2.23694) : '–';
+
+  renderBanner();
+  announce();
+
+  // Arrival.
+  const end = route.geometry[route.geometry.length - 1];
+  if (haversine(here, end) < 30 && nav.progress > 0.9 * route._len) arrive();
+}
+
+function nextStepIndex() {
+  const along = route._stepAlong;
+  for (let k = 1; k < along.length; k++) if (along[k] > nav.progress + 3) return k;
+  return along.length - 1;
+}
+
+function renderBanner() {
+  if (!nav) return;
+  const k = nextStepIndex();
+  const step = route.steps[k];
+  const dist = Math.max(0, route._stepAlong[k] - nav.progress);
+  $('mv-icon').textContent = maneuverIcon(step);
+  $('mv-dist').textContent = fmtDist(dist);
+  $('mv-instr').textContent = step ? step.instruction : '';
+  const then = route.steps[k + 1];
+  $('then').textContent = then ? `Then: ${then.instruction}` : '';
+  $('then').classList.toggle('hidden', !then);
+}
+
+function announce() {
+  if (!nav) return;
+  const k = nextStepIndex();
+  const step = route.steps[k];
+  if (!step) return;
+  const dist = route._stepAlong[k] - nav.progress;
+  const flags = nav.announced[k];
+  if (dist <= NEAR_ANNOUNCE) {
+    if (!flags.near && step.type !== 'arrive') { flags.near = flags.far = true; speak(step.instruction); }
+  } else if (dist <= FAR_ANNOUNCE && !flags.far) {
+    flags.far = true;
+    speak(`In ${spokenDist(dist)}, ${lowerFirst(step.instruction)}`);
+  }
+}
+
+async function maybeReroute(here) {
+  const now = Date.now();
+  if (now - nav.lastReroute < REROUTE_THROTTLE) return;
+  nav.lastReroute = now;
+  const target = pointAtAlong(route, nav.progress + 50);
+  const url = `${OSRM_URL}${here[0].toFixed(6)},${here[1].toFixed(6)};${target[0].toFixed(6)},${target[1].toFixed(6)}?overview=full&geometries=geojson`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const json = await res.json();
+    if (nav && nav.offRoute && json.routes?.[0]) setSource('reroute', json.routes[0].geometry.coordinates);
+  } catch { /* fail silently */ }
+}
+
+function arrive() {
+  nav.arrived = true;
+  const mins = Math.max(1, Math.round((Date.now() - nav.startTime) / 60000));
+  const wasSim = nav.sim;
+  speak('You have arrived');
+  setPracticed(route.id, true);
+  $('arr-summary').textContent = `${route.name}: ${fmtDist(route._len)} in ${mins} min${wasSim ? ' (preview)' : ''}. Marked as practiced.`;
+  $('arrived').classList.remove('hidden');
+  if (nav.simTimer) clearInterval(nav.simTimer);
+  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  releaseWakeLock();
+}
+
+/* ---------------- preview simulator ---------------- */
+function startSim() {
+  const offroute = params.get('offroute') === '1';
+  let along = 0;
+  const t0 = Date.now();
+  const tick = () => {
+    if (!nav) return;
+    const p = pointAtAlong(route, along);
+    const i = segAtAlong(route, along);
+    let hdg = bearing(route.geometry[i], route.geometry[i + 1]);
+    let pt = p;
+    if (offroute && along > route._len * 0.4 && along < route._len * 0.55) pt = offsetPoint(p, 80, hdg + 90);
+    onPosition({
+      coords: { longitude: pt[0], latitude: pt[1], accuracy: 5, speed: SIM_SPEED, heading: hdg },
+      timestamp: t0 + (along / SIM_SPEED) * 1000, // virtual time, so 4x looks like 30 mph
+    });
+    if (along >= route._len) { clearInterval(nav?.simTimer); return; }
+    along = Math.min(route._len, along + SIM_SPEED * (SIM_INTERVAL / 1000) * nav.speedMult);
+  };
+  tick();
+  nav.simTimer = setInterval(tick, SIM_INTERVAL);
+}
+
+/* ---------------- wiring ---------------- */
+function bindUi() {
+  $('btn-back').addEventListener('click', () => { show('home'); renderHome(); history.replaceState(null, '', location.pathname); });
+  $('btn-start').addEventListener('click', () => { speak('Starting route', true); startNav(false); });
+  $('btn-preview').addEventListener('click', () => { speak('Starting route', true); startNav(true); });
+  $('btn-end').addEventListener('click', () => { stopNav(); openRoute(route.id); });
+  $('btn-done').addEventListener('click', () => { $('arrived').classList.add('hidden'); stopNav(); show('home'); renderHome(); });
+  $('btn-recentre').addEventListener('click', () => {
+    if (!nav) return;
+    nav.following = true;
+    $('btn-recentre').classList.add('hidden');
+    if (nav.lastFix) map.easeTo({ center: nav.lastFix.here, bearing: nav.lastFix.heading, pitch: 45, zoom: 17, duration: 600 });
+  });
+  $('btn-mute').addEventListener('click', () => {
+    muted = !muted;
+    localStorage.setItem('muted', muted ? '1' : '0');
+    if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
+    updateMuteBtn();
+  });
+  $('btn-speed').addEventListener('click', () => {
+    if (!nav) return;
+    nav.speedMult = nav.speedMult === 1 ? 4 : 1;
+    $('btn-speed').textContent = `${nav.speedMult}x`;
+  });
+}
+
+async function main() {
+  bindUi();
+  try {
+    const res = await fetch('routes.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (e) {
+    $('home-msg').textContent = `Could not load routes (${e.message}).`;
+    return;
+  }
+  initMap();
+  renderHome();
+  show('home');
+  const simId = params.get('sim');
+  if (simId) {
+    const ok = await openRoute(simId, { skipFit: true });
+    if (ok) {
+      try { await mapReady; startNav(true); } catch { /* map failed */ }
+    }
+  }
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+main();

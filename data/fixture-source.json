@@ -1,0 +1,15 @@
+{
+  "centre": {"name": "Fixture Test Centre", "address": "Fake address, Southall", "lng": -0.3760, "lat": 51.5105},
+  "routes": [
+    {
+      "id": "fixture-loop",
+      "name": "Fixture loop (test only)",
+      "source_url": "https://example.com/fixture",
+      "confidence": "low",
+      "notes": "Fake loop for testing the build and app.",
+      "streets": ["The Broadway", "Lady Margaret Road", "Imaginary Lane"],
+      "waypoints": [[-0.3760, 51.5105], [-0.3830, 51.5125], [-0.3800, 51.5180], [-0.3730, 51.5150], [-0.3760, 51.5105]],
+      "hazards": [{"lng": -0.3830, "lat": 51.5125, "note": "Busy junction, check mirrors"}]
+    }
+  ]
+}

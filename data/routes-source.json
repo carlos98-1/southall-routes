@@ -1,0 +1,998 @@
+{
+ "centre": {
+  "name": "Southall Driving Test Centre",
+  "address": "295 Allenby Road, Southall, UB1 2HD",
+  "lng": -0.366537,
+  "lat": 51.526448
+ },
+ "routes": [
+  {
+   "id": "r1",
+   "name": "Route 1 – via Yeading Lane, Uxbridge Rd & The Parkway",
+   "source_url": "https://www.drivingtesttips.biz/southall-driving-test-routes.html",
+   "confidence": "high",
+   "notes": "Watery Lane is a short dead-end stub off Edward Rd (likely a manoeuvre/turn-round). Source 'Parkway' = The Parkway (A312).",
+   "streets": [
+    "Bycroft Road",
+    "Allenby Road",
+    "Verulam Road",
+    "Ruislip Road",
+    "Yeading Lane",
+    "Kingshill Avenue",
+    "Edward Road",
+    "Watery Lane",
+    "Edward Road",
+    "Gurney Road",
+    "Kingshill Avenue",
+    "Yeading Lane",
+    "Uxbridge Road",
+    "The Parkway",
+    "Willow Tree Lane",
+    "Glencoe Road",
+    "Broadmead Road",
+    "Ruislip Road",
+    "Allenby Road",
+    "Bycroft Road"
+   ],
+   "waypoints": [
+    [
+     -0.366537,
+     51.526448
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366763,
+     51.527445
+    ],
+    [
+     -0.364272,
+     51.530596
+    ],
+    [
+     -0.377174,
+     51.532885
+    ],
+    [
+     -0.386211,
+     51.533499
+    ],
+    [
+     -0.393638,
+     51.535375
+    ],
+    [
+     -0.396885,
+     51.533261
+    ],
+    [
+     -0.397358,
+     51.533361
+    ],
+    [
+     -0.39728,
+     51.53597
+    ],
+    [
+     -0.397475,
+     51.534187
+    ],
+    [
+     -0.402462,
+     51.533235
+    ],
+    [
+     -0.398545,
+     51.533217
+    ],
+    [
+     -0.397295,
+     51.530954
+    ],
+    [
+     -0.401839,
+     51.521907
+    ],
+    [
+     -0.406734,
+     51.517902
+    ],
+    [
+     -0.399626,
+     51.518164
+    ],
+    [
+     -0.39533,
+     51.521773
+    ],
+    [
+     -0.389988,
+     51.525125
+    ],
+    [
+     -0.388948,
+     51.52807
+    ],
+    [
+     -0.380597,
+     51.529713
+    ],
+    [
+     -0.379062,
+     51.532801
+    ],
+    [
+     -0.372038,
+     51.5328
+    ],
+    [
+     -0.366192,
+     51.531834
+    ],
+    [
+     -0.36726,
+     51.52932
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366537,
+     51.526448
+    ]
+   ],
+   "hazards": [
+    {
+     "lng": -0.37151,
+     "lat": 51.532821,
+     "note": "Ruislip Rd / Kensington Rd roundabout"
+    },
+    {
+     "lng": -0.390755,
+     "lat": 51.535683,
+     "note": "White Hart roundabout (A312/A4180/Yeading Ln): busy, multi-lane"
+    },
+    {
+     "lng": -0.396885,
+     "lat": 51.533261,
+     "note": "Yeading Ln / Kingshill Ave traffic lights"
+    },
+    {
+     "lng": -0.39728,
+     "lat": 51.53597,
+     "note": "Watery Lane: narrow dead-end, likely turn-round manoeuvre"
+    },
+    {
+     "lng": -0.406734,
+     "lat": 51.517902,
+     "note": "Yeading Ln / Uxbridge Rd lights, left turn"
+    },
+    {
+     "lng": -0.401181,
+     "lat": 51.515571,
+     "note": "Ossie Garvin Roundabout (Uxbridge Rd/The Parkway): large, busy"
+    },
+    {
+     "lng": -0.390679,
+     "lat": 51.525606,
+     "note": "The Parkway / Willow Tree Ln roundabout"
+    },
+    {
+     "lng": -0.383966,
+     "lat": 51.526985,
+     "note": "Glencoe Rd / Broadmead Rd roundabout"
+    },
+    {
+     "lng": -0.379062,
+     "lat": 51.532801,
+     "note": "Broadmead Rd / Ruislip Rd traffic lights, right turn"
+    }
+   ]
+  },
+  {
+   "id": "r2",
+   "name": "Route 2 – via A40 West, Long Lane (Hillingdon) & Kensington Rd",
+   "source_url": "https://www.drivingtesttips.biz/southall-driving-test-routes.html",
+   "confidence": "medium",
+   "notes": "Includes A40 dual carriageway both ways. OSM turn restrictions may make OSRM detour slightly at Victoria Ave/Ryefield Ave/Long Lane; Merton Way reached via Richmond Ave in OSM.",
+   "streets": [
+    "Bycroft Road",
+    "Allenby Road",
+    "Verulam Road",
+    "Ruislip Road",
+    "Ruislip Road (A4180)",
+    "A40 Western Avenue",
+    "Long Lane",
+    "Granville Road",
+    "Victoria Avenue",
+    "Merton Way",
+    "Merton Avenue",
+    "Victoria Avenue",
+    "Ryefield Avenue",
+    "Long Lane",
+    "A40 Western Avenue",
+    "Target Roundabout",
+    "Kensington Road",
+    "Ruislip Road",
+    "Allenby Road",
+    "Bycroft Road"
+   ],
+   "waypoints": [
+    [
+     -0.366537,
+     51.526448
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366763,
+     51.527445
+    ],
+    [
+     -0.364272,
+     51.530596
+    ],
+    [
+     -0.377174,
+     51.532885
+    ],
+    [
+     -0.386211,
+     51.533499
+    ],
+    [
+     -0.410047,
+     51.547907
+    ],
+    [
+     -0.43588,
+     51.549827
+    ],
+    [
+     -0.448974,
+     51.550683
+    ],
+    [
+     -0.447608,
+     51.550673
+    ],
+    [
+     -0.443952,
+     51.549091
+    ],
+    [
+     -0.444393,
+     51.548441
+    ],
+    [
+     -0.447443,
+     51.549009
+    ],
+    [
+     -0.447607,
+     51.548198
+    ],
+    [
+     -0.447944,
+     51.548245
+    ],
+    [
+     -0.448999,
+     51.54839
+    ],
+    [
+     -0.448937,
+     51.55025
+    ],
+    [
+     -0.430563,
+     51.549296
+    ],
+    [
+     -0.400207,
+     51.548327
+    ],
+    [
+     -0.38372,
+     51.545095
+    ],
+    [
+     -0.377183,
+     51.542626
+    ],
+    [
+     -0.370266,
+     51.540005
+    ],
+    [
+     -0.37133,
+     51.53604
+    ],
+    [
+     -0.367963,
+     51.532322
+    ],
+    [
+     -0.366192,
+     51.531834
+    ],
+    [
+     -0.36726,
+     51.52932
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366537,
+     51.526448
+    ]
+   ],
+   "hazards": [
+    {
+     "lng": -0.37151,
+     "lat": 51.532821,
+     "note": "Ruislip Rd / Kensington Rd roundabout"
+    },
+    {
+     "lng": -0.390755,
+     "lat": 51.535683,
+     "note": "White Hart roundabout (A312/A4180/Yeading Ln): busy, multi-lane"
+    },
+    {
+     "lng": -0.399712,
+     "lat": 51.547972,
+     "note": "Polish War Memorial roundabout: large A40 junction"
+    },
+    {
+     "lng": -0.450805,
+     "lat": 51.552774,
+     "note": "Hillingdon Circus: A40 slip roads and traffic lights"
+    },
+    {
+     "lng": -0.448999,
+     "lat": 51.54839,
+     "note": "Ryefield Ave / Long Lane lights, right turn at end of road"
+    },
+    {
+     "lng": -0.377757,
+     "lat": 51.543297,
+     "note": "Target Roundabout (A40/A312): large, multi-lane, lane discipline"
+    },
+    {
+     "lng": -0.373024,
+     "lat": 51.541221,
+     "note": "A40 eastbound slip road to Kensington Rd, right at end of road"
+    }
+   ]
+  },
+  {
+   "id": "r3",
+   "name": "Route 3 – via Byron Way, Church Rd, A40 East & Perivale",
+   "source_url": "https://www.drivingtesttips.biz/southall-driving-test-routes.html",
+   "confidence": "medium",
+   "notes": "Adrienne Ave is a dead end in OSM (source says left at end back onto Ruislip Rd); waypoint only touches its junction, treat as a likely manoeuvre spot.",
+   "streets": [
+    "Bycroft Road",
+    "Allenby Road",
+    "Ruislip Road",
+    "Adrienne Avenue",
+    "Ruislip Road",
+    "Byron Way",
+    "Wayfarer Road",
+    "Argus Way",
+    "Wayfarer Road",
+    "Ruislip Road",
+    "Church Road",
+    "Target Roundabout",
+    "A40 Western Avenue",
+    "Argyle Road",
+    "Ruislip Road East",
+    "The Broadway",
+    "Ruislip Road",
+    "Mornington Road",
+    "Avon Road",
+    "Verulam Road",
+    "Allenby Road",
+    "Bycroft Road"
+   ],
+   "waypoints": [
+    [
+     -0.366537,
+     51.526448
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.36726,
+     51.52932
+    ],
+    [
+     -0.366192,
+     51.531834
+    ],
+    [
+     -0.372038,
+     51.5328
+    ],
+    [
+     -0.373399,
+     51.532728
+    ],
+    [
+     -0.377871,
+     51.532865
+    ],
+    [
+     -0.382727,
+     51.532696
+    ],
+    [
+     -0.384717,
+     51.532166
+    ],
+    [
+     -0.384717,
+     51.532166
+    ],
+    [
+     -0.385615,
+     51.532585
+    ],
+    [
+     -0.384342,
+     51.533101
+    ],
+    [
+     -0.388328,
+     51.534436
+    ],
+    [
+     -0.390535,
+     51.536396
+    ],
+    [
+     -0.385861,
+     51.539204
+    ],
+    [
+     -0.377902,
+     51.543302
+    ],
+    [
+     -0.360089,
+     51.538983
+    ],
+    [
+     -0.340733,
+     51.534982
+    ],
+    [
+     -0.329948,
+     51.532795
+    ],
+    [
+     -0.339235,
+     51.52762
+    ],
+    [
+     -0.354514,
+     51.528088
+    ],
+    [
+     -0.360529,
+     51.528934
+    ],
+    [
+     -0.361345,
+     51.527596
+    ],
+    [
+     -0.366007,
+     51.528471
+    ],
+    [
+     -0.366763,
+     51.527445
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366537,
+     51.526448
+    ]
+   ],
+   "hazards": [
+    {
+     "lng": -0.37151,
+     "lat": 51.532821,
+     "note": "Ruislip Rd / Kensington Rd roundabout"
+    },
+    {
+     "lng": -0.390755,
+     "lat": 51.535683,
+     "note": "White Hart roundabout (A312/A4180/Yeading Ln): busy, multi-lane"
+    },
+    {
+     "lng": -0.377757,
+     "lat": 51.543297,
+     "note": "Target Roundabout (A40/A312): large, multi-lane, lane discipline"
+    },
+    {
+     "lng": -0.36,
+     "lat": 51.5395,
+     "note": "Join A40 eastbound from slip road: use right-hand lane, merge speed"
+    },
+    {
+     "lng": -0.33,
+     "lat": 51.533,
+     "note": "Perivale A40 off-slip, right at lights onto Argyle Rd"
+    },
+    {
+     "lng": -0.35231,
+     "lat": 51.527485,
+     "note": "Ruislip Rd East / The Broadway (Greenford) lights, busy shops"
+    },
+    {
+     "lng": -0.360529,
+     "lat": 51.528934,
+     "note": "Right turn off Ruislip Rd into Mornington Rd"
+    }
+   ]
+  },
+  {
+   "id": "r4",
+   "name": "Route 4 – via Old Ruislip Rd estates, A40 West & The Parkway",
+   "source_url": "https://www.drivingtesttips.biz/southall-driving-test-routes.html",
+   "confidence": "high",
+   "notes": "Rubens Rd loops back to Thorndike Ave via a short link of Vanbrough Crescent in OSM. Ends via mini-roundabout at Mornington Rd/Allenby Rd.",
+   "streets": [
+    "Bycroft Road",
+    "Allenby Road",
+    "Verulam Road",
+    "Ruislip Road",
+    "Old Ruislip Road",
+    "Hawtrey Avenue",
+    "Thorndike Avenue",
+    "Rubens Road",
+    "Vanbrough Crescent",
+    "Thorndike Avenue",
+    "Hawtrey Avenue",
+    "Laughton Road",
+    "Langtry Road",
+    "Church Road",
+    "Target Roundabout",
+    "A40 Western Avenue",
+    "West End Road",
+    "Ruislip Road",
+    "The Parkway",
+    "Willow Tree Lane",
+    "Glencoe Road",
+    "Broadmead Road",
+    "Ruislip Road",
+    "Mornington Road",
+    "Allenby Road",
+    "Bycroft Road"
+   ],
+   "waypoints": [
+    [
+     -0.366537,
+     51.526448
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366763,
+     51.527445
+    ],
+    [
+     -0.364272,
+     51.530596
+    ],
+    [
+     -0.377174,
+     51.532885
+    ],
+    [
+     -0.386211,
+     51.533499
+    ],
+    [
+     -0.391196,
+     51.536254
+    ],
+    [
+     -0.392299,
+     51.53738
+    ],
+    [
+     -0.391446,
+     51.53824
+    ],
+    [
+     -0.391959,
+     51.538631
+    ],
+    [
+     -0.393903,
+     51.538653
+    ],
+    [
+     -0.391446,
+     51.53824
+    ],
+    [
+     -0.389703,
+     51.538801
+    ],
+    [
+     -0.387959,
+     51.539113
+    ],
+    [
+     -0.387111,
+     51.53859
+    ],
+    [
+     -0.378477,
+     51.542772
+    ],
+    [
+     -0.387828,
+     51.54619
+    ],
+    [
+     -0.397902,
+     51.544503
+    ],
+    [
+     -0.395329,
+     51.538475
+    ],
+    [
+     -0.391196,
+     51.536254
+    ],
+    [
+     -0.389988,
+     51.525125
+    ],
+    [
+     -0.388948,
+     51.52807
+    ],
+    [
+     -0.380597,
+     51.529713
+    ],
+    [
+     -0.379062,
+     51.532801
+    ],
+    [
+     -0.372038,
+     51.5328
+    ],
+    [
+     -0.360529,
+     51.528934
+    ],
+    [
+     -0.362388,
+     51.525866
+    ],
+    [
+     -0.364321,
+     51.524727
+    ],
+    [
+     -0.365303,
+     51.525997
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366537,
+     51.526448
+    ]
+   ],
+   "hazards": [
+    {
+     "lng": -0.37151,
+     "lat": 51.532821,
+     "note": "Ruislip Rd / Kensington Rd roundabout"
+    },
+    {
+     "lng": -0.390755,
+     "lat": 51.535683,
+     "note": "White Hart roundabout (A312/A4180/Yeading Ln): busy, multi-lane"
+    },
+    {
+     "lng": -0.377757,
+     "lat": 51.543297,
+     "note": "Target Roundabout (A40/A312): large, multi-lane, lane discipline"
+    },
+    {
+     "lng": -0.399712,
+     "lat": 51.547972,
+     "note": "Polish War Memorial roundabout: large A40 junction"
+    },
+    {
+     "lng": -0.390679,
+     "lat": 51.525606,
+     "note": "The Parkway / Willow Tree Ln roundabout"
+    },
+    {
+     "lng": -0.383966,
+     "lat": 51.526985,
+     "note": "Glencoe Rd / Broadmead Rd roundabout"
+    },
+    {
+     "lng": -0.379062,
+     "lat": 51.532801,
+     "note": "Broadmead Rd / Ruislip Rd traffic lights, right turn"
+    },
+    {
+     "lng": -0.364321,
+     "lat": 51.524727,
+     "note": "Mini-roundabout Mornington Rd / Allenby Rd, 3rd exit (right)"
+    }
+   ]
+  },
+  {
+   "id": "r5",
+   "name": "Route 5 (extended) – via A40, Ickenham, Breakspear Rd & Uxbridge Rd",
+   "source_url": "https://www.drivingtesttips.biz/extended-driving-test/extended-driving-test-routes/southall-extended-driving-test-routes.html",
+   "confidence": "low",
+   "notes": "Extended-test route. Source does not name the road from Breakspear Rd North back to Swakeleys Rd; reconstructed via Newyears Green Lane and Harvil Rd. 'Master Brewer' = Hillingdon Circus.",
+   "streets": [
+    "Bycroft Road",
+    "Allenby Road",
+    "Ruislip Road",
+    "Kensington Road",
+    "Target Roundabout",
+    "A40 Western Avenue",
+    "Long Lane",
+    "Swakeleys Drive",
+    "Thornhill Road",
+    "Swakeleys Road",
+    "Breakspear Road South",
+    "Breakspear Road North",
+    "Newyears Green Lane",
+    "Harvil Road",
+    "Swakeleys Road",
+    "Swakeleys Roundabout",
+    "A40 Western Avenue",
+    "Long Lane",
+    "Uxbridge Road",
+    "The Parkway",
+    "Willow Tree Lane",
+    "Glencoe Road",
+    "Broadmead Road",
+    "Ruislip Road",
+    "Allenby Road",
+    "Bycroft Road"
+   ],
+   "waypoints": [
+    [
+     -0.366537,
+     51.526448
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.36726,
+     51.52932
+    ],
+    [
+     -0.366192,
+     51.531834
+    ],
+    [
+     -0.37133,
+     51.53604
+    ],
+    [
+     -0.370266,
+     51.540005
+    ],
+    [
+     -0.377902,
+     51.543302
+    ],
+    [
+     -0.400194,
+     51.548174
+    ],
+    [
+     -0.43588,
+     51.549827
+    ],
+    [
+     -0.448077,
+     51.554978
+    ],
+    [
+     -0.447962,
+     51.556339
+    ],
+    [
+     -0.453455,
+     51.557864
+    ],
+    [
+     -0.458835,
+     51.560155
+    ],
+    [
+     -0.45489,
+     51.565219
+    ],
+    [
+     -0.461671,
+     51.56494
+    ],
+    [
+     -0.455716,
+     51.57248
+    ],
+    [
+     -0.447938,
+     51.579842
+    ],
+    [
+     -0.448917,
+     51.5831
+    ],
+    [
+     -0.470725,
+     51.579532
+    ],
+    [
+     -0.464267,
+     51.563815
+    ],
+    [
+     -0.467682,
+     51.56131
+    ],
+    [
+     -0.469182,
+     51.558363
+    ],
+    [
+     -0.460814,
+     51.556351
+    ],
+    [
+     -0.448734,
+     51.551947
+    ],
+    [
+     -0.449682,
+     51.545401
+    ],
+    [
+     -0.44066,
+     51.527394
+    ],
+    [
+     -0.419871,
+     51.522146
+    ],
+    [
+     -0.39885,
+     51.518982
+    ],
+    [
+     -0.39533,
+     51.521773
+    ],
+    [
+     -0.389988,
+     51.525125
+    ],
+    [
+     -0.388948,
+     51.52807
+    ],
+    [
+     -0.380597,
+     51.529713
+    ],
+    [
+     -0.379062,
+     51.532801
+    ],
+    [
+     -0.372038,
+     51.5328
+    ],
+    [
+     -0.366192,
+     51.531834
+    ],
+    [
+     -0.36726,
+     51.52932
+    ],
+    [
+     -0.365987,
+     51.526678
+    ],
+    [
+     -0.366537,
+     51.526448
+    ]
+   ],
+   "hazards": [
+    {
+     "lng": -0.37151,
+     "lat": 51.532821,
+     "note": "Ruislip Rd / Kensington Rd roundabout"
+    },
+    {
+     "lng": -0.377757,
+     "lat": 51.543297,
+     "note": "Target Roundabout (A40/A312): large, multi-lane, lane discipline"
+    },
+    {
+     "lng": -0.450805,
+     "lat": 51.552774,
+     "note": "Hillingdon Circus (Master Brewer): A40 slips and traffic lights"
+    },
+    {
+     "lng": -0.464253,
+     "lat": 51.563641,
+     "note": "Ickenham roundabout, Swakeleys Rd / Harvil Rd"
+    },
+    {
+     "lng": -0.468943,
+     "lat": 51.558876,
+     "note": "Swakeleys Roundabout: A40 junction, high speed"
+    },
+    {
+     "lng": -0.452494,
+     "lat": 51.532697,
+     "note": "End of Long Lane, left onto Uxbridge Rd"
+    },
+    {
+     "lng": -0.401181,
+     "lat": 51.515571,
+     "note": "Ossie Garvin Roundabout (Uxbridge Rd/The Parkway): large, busy"
+    },
+    {
+     "lng": -0.390679,
+     "lat": 51.525606,
+     "note": "The Parkway / Willow Tree Ln roundabout"
+    },
+    {
+     "lng": -0.383966,
+     "lat": 51.526985,
+     "note": "Glencoe Rd / Broadmead Rd roundabout"
+    },
+    {
+     "lng": -0.379062,
+     "lat": 51.532801,
+     "note": "Broadmead Rd / Ruislip Rd traffic lights, right turn"
+    }
+   ]
+  }
+ ]
+}

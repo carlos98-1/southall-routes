@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a73e8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Test Routes">
+  <title>Southall Test Routes</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- HOME -->
+  <section id="home" class="screen">
+    <header class="bar">
+      <h1>Southall Test Routes</h1>
+      <p id="centre-name" class="muted"></p>
+    </header>
+    <ul id="route-list" class="list"></ul>
+    <p id="home-msg" class="muted pad"></p>
+  </section>
+
+  <!-- OVERVIEW -->
+  <section id="overview" class="hidden">
+    <div class="ov-top">
+      <button id="btn-back" class="btn round" aria-label="Back">&#8592;</button>
+      <div class="ov-title"><strong id="ov-name"></strong><span id="ov-meta" class="muted"></span></div>
+    </div>
+    <div class="ov-panel">
+      <p id="ov-notes" class="muted small"></p>
+      <h3 id="hz-heading">Hazards</h3>
+      <ul id="hz-list" class="list compact"></ul>
+      <div class="row">
+        <button id="btn-start" class="btn primary">Start navigation</button>
+        <button id="btn-preview" class="btn">Preview drive</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- NAV -->
+  <section id="nav" class="hidden">
+    <div class="top-stack">
+    <div id="banner" class="banner">
+      <div id="mv-icon" class="mv-icon">&#8593;</div>
+      <div class="mv-text">
+        <div id="mv-dist" class="mv-dist"></div>
+        <div id="mv-instr" class="mv-instr"></div>
+      </div>
+    </div>
+    <div id="then" class="then hidden"></div>
+    <div id="offroute" class="offroute hidden">Off route. Head back to the blue line.</div>
+    <div id="gps-msg" class="gps-msg hidden"></div>
+    </div>
+    <div class="side-btns">
+      <button id="btn-mute" class="btn pill" aria-label="Toggle voice">Voice on</button>
+      <button id="btn-speed" class="btn pill hidden" aria-label="Preview speed">1x</button>
+    </div>
+    <button id="btn-recentre" class="btn recentre hidden">Re-centre</button>
+    <div class="bottom">
+      <div class="stat"><span id="st-remain">–</span><small>left</small></div>
+      <div class="stat"><span id="st-eta">–</span><small>ETA</small></div>
+      <div class="stat"><span id="st-speed">–</span><small>mph</small></div>
+      <button id="btn-end" class="btn danger">End</button>
+    </div>
+  </section>
+
+  <!-- ARRIVED -->
+  <div id="arrived" class="modal hidden">
+    <div class="modal-box">
+      <h2>You have arrived</h2>
+      <p id="arr-summary"></p>
+      <button id="btn-done" class="btn primary">Done</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
