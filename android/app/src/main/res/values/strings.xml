@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Test Routes</string>
+    <string name="title_activity_main">Test Routes</string>
+    <string name="package_name">com.southallroutes.app</string>
+    <string name="custom_url_scheme">com.southallroutes.app</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Navigation</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_navigating</string>
+    <string name="capacitor_background_geolocation_notification_color">#1a73e8</string>
+</resources>

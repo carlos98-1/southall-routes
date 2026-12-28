@@ -16,6 +16,7 @@ const GPS_STALE = 30000;         // ms of GPS silence before restarting it
 const RESUME_WITHIN = 30 * 60000; // ms after which an interrupted drive is forgotten
 
 const $ = (id) => document.getElementById(id);
+const native = window.nativeNav || null; // set only inside the phone app
 const params = new URLSearchParams(location.search);
 
 let data = null;
@@ -331,7 +332,9 @@ if ('speechSynthesis' in window) {
   speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
 }
 function speak(text, force) {
-  if ((muted && !force) || !('speechSynthesis' in window)) return;
+  if (muted && !force) return;
+  if (native) { native.speak(text); return; }
+  if (!('speechSynthesis' in window)) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -339,6 +342,10 @@ function speak(text, force) {
     if (enVoice) u.voice = enVoice;
     speechSynthesis.speak(u);
   } catch { /* ignore */ }
+}
+function stopSpeaking() {
+  if (native) native.stopSpeaking();
+  else if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 function updateMuteBtn() { $('btn-mute').textContent = muted ? 'Muted' : 'Voice on'; }
 
@@ -363,6 +370,7 @@ function warnScreenMayLock() {
 
 let wakeLockPending = false;
 async function requestWakeLock() {
+  if (native) { if (navActive()) native.keepAwake(); return; }
   if (!navActive() || wakeLock || wakeLockPending || document.visibilityState !== 'visible') return;
   if (!('wakeLock' in navigator) || wakeLockIgnored()) warnScreenMayLock();
   if (!('wakeLock' in navigator)) return;
@@ -377,13 +385,14 @@ async function requestWakeLock() {
     if (document.visibilityState === 'visible') warnScreenMayLock();
   } finally { wakeLockPending = false; }
 }
-function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = null; }
+function releaseWakeLock() { native?.allowSleep(); wakeLock?.release().catch(() => {}); wakeLock = null; }
 
 // Phones pause GPS and drop the wake lock while the app is in the background.
 function onForeground() {
   if (!navActive() || document.visibilityState !== 'visible') return;
   requestWakeLock();
-  if (!nav.sim) watchGps();
+  // The phone app's GPS keeps running in the background, so only retry it after a refusal.
+  if (!nav.sim && (!native || nav.gpsDenied)) watchGps();
 }
 document.addEventListener('visibilitychange', onForeground);
 window.addEventListener('pageshow', (e) => { if (e.persisted) onForeground(); });
@@ -391,7 +400,7 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) onForeground(); })
 setInterval(() => {
   if (!navActive() || document.visibilityState !== 'visible') return;
   requestWakeLock();
-  if (!nav.sim && !nav.gpsDenied && nav.watchId != null && Date.now() - nav.gpsHeard > GPS_STALE) watchGps();
+  if (!nav.sim && !nav.gpsDenied && nav.stopGps && Date.now() - nav.gpsHeard > GPS_STALE) watchGps();
 }, WATCHDOG_INTERVAL);
 
 // Remember the drive so it can carry on if the phone closes or reloads the app.
@@ -417,6 +426,7 @@ function loadSession() {
 
 // Browsers only allow speech after a tap, so a resumed drive needs one.
 function askForVoiceTap() {
+  if (native) { speak('Navigation resumed'); return; }
   notice('Navigation resumed. Tap the screen once to turn the voice back on.');
   document.addEventListener('click', () => {
     if (!navActive()) return;
@@ -426,13 +436,24 @@ function askForVoiceTap() {
 }
 
 // The back button or gesture asks first instead of closing the app mid-drive.
-function guardBack() { if (!history.state?.nav) history.pushState({ nav: true }, ''); }
+function guardBack() { if (!native && !history.state?.nav) history.pushState({ nav: true }, ''); }
 function unguardBack() {
   $('confirm-end').classList.add('hidden');
-  if (history.state?.nav) history.back();
+  if (!native && history.state?.nav) history.back();
 }
 window.addEventListener('popstate', () => {
   if (navActive() && !history.state?.nav) $('confirm-end').classList.remove('hidden');
+});
+
+// Android's back button in the phone app. Returns false on the home screen.
+native?.onBack(() => {
+  const open = (id) => !$(id).classList.contains('hidden');
+  if (open('arrived')) $('btn-done').click();
+  else if (open('confirm-end')) $('btn-keep-going').click();
+  else if (nav) $('confirm-end').classList.remove('hidden');
+  else if (open('overview')) $('btn-back').click();
+  else return false;
+  return true;
 });
 
 /* ---------------- navigation ---------------- */
@@ -492,13 +513,13 @@ function startNav(sim, saved) {
 
 function stopNav() {
   if (!nav) return;
-  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  nav.stopGps?.();
   if (nav.simTimer) clearInterval(nav.simTimer);
   nav = null;
   clearSession();
   unguardBack();
   releaseWakeLock();
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopSpeaking();
   userMarker?.remove();
   setSource('reroute', null);
 }
@@ -510,21 +531,20 @@ function gpsMessage(text) {
 }
 
 function startGps() {
-  if (!('geolocation' in navigator)) {
+  if (!native && !('geolocation' in navigator)) {
     gpsMessage('GPS is not available on this device or browser. Try "Preview drive" instead.');
     return;
   }
-  if (!window.isSecureContext) gpsMessage('Location needs a secure (https) page.');
+  if (!native && !window.isSecureContext) gpsMessage('Location needs a secure (https) page.');
   else gpsMessage('Waiting for GPS…');
   watchGps();
 }
 
 // Start listening for GPS, replacing any existing listener that may have gone quiet.
 function watchGps() {
-  if (!('geolocation' in navigator)) return;
-  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  nav.stopGps?.();
   nav.gpsHeard = Date.now();
-  nav.watchId = navigator.geolocation.watchPosition(
+  nav.stopGps = listenGps(
     (pos) => {
       if (!nav || nav.sim) return;
       nav.gpsHeard = Date.now();
@@ -537,15 +557,20 @@ function watchGps() {
       nav.gpsHeard = Date.now();
       nav.gpsDenied = err.code === 1;
       if (err.code === 1) {
-        gpsMessage('Location permission denied. Allow location for this site (iPhone: Settings > Privacy & Security > Location Services > Safari Websites), then try again.');
+        gpsMessage(native ? 'Location is off for this app. Tap here to open Settings and allow it.' : 'Location permission denied. Allow location for this site (iPhone: Settings > Privacy & Security > Location Services > Safari Websites), then try again.');
       } else if (err.code === 2) {
         gpsMessage('GPS position unavailable. Move somewhere with a clear view of the sky.');
       } else {
         gpsMessage('Still waiting for GPS…');
       }
     },
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
   );
+}
+function listenGps(onPos, onErr) {
+  if (native) return native.watchPosition(onPos, onErr);
+  if (!('geolocation' in navigator)) return null;
+  const id = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  return () => navigator.geolocation.clearWatch(id);
 }
 
 // The single position handler used by both real GPS and the preview simulator.
@@ -673,7 +698,7 @@ function arrive() {
   $('arr-summary').textContent = `${route.name}: ${fmtDist(route._len)} in ${mins} min${wasSim ? ' (preview)' : ''}. Marked as practiced.`;
   $('arrived').classList.remove('hidden');
   if (nav.simTimer) clearInterval(nav.simTimer);
-  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  nav.stopGps?.();
   releaseWakeLock();
 }
 
@@ -708,6 +733,7 @@ function bindUi() {
   $('btn-end').addEventListener('click', () => { stopNav(); openRoute(route.id); });
   $('btn-confirm-end').addEventListener('click', () => { stopNav(); openRoute(route.id); });
   $('btn-keep-going').addEventListener('click', () => { $('confirm-end').classList.add('hidden'); guardBack(); });
+  $('gps-msg').addEventListener('click', () => { if (nav?.gpsDenied) native?.openSettings(); });
   $('notice').addEventListener('click', () => notice(''));
   $('btn-done').addEventListener('click', () => { $('arrived').classList.add('hidden'); stopNav(); show('home'); renderHome(); });
   $('btn-recentre').addEventListener('click', () => {
@@ -719,7 +745,7 @@ function bindUi() {
   $('btn-mute').addEventListener('click', () => {
     muted = !muted;
     localStorage.setItem('muted', muted ? '1' : '0');
-    if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
+    if (muted) stopSpeaking();
     updateMuteBtn();
   });
   $('btn-view').addEventListener('click', () => {
@@ -789,7 +815,7 @@ async function main() {
   }
 }
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if (!native && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 main();

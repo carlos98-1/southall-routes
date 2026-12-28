@@ -1,0 +1,8 @@
+{
+  "appId": "com.southallroutes.app",
+  "appName": "Test Routes",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "southall-routes",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.1",
+    "@capacitor-community/keep-awake": "^9.0.0",
+    "@capacitor-community/text-to-speech": "^9.0.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "maplibre-gl": "4.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "esbuild": "^0.28.2"
+  },
+  "type": "module",
+  "scripts": {
+    "build:app": "node build/build-app.mjs && cap sync",
+    "android:apk": "npm run build:app && cd android && ./gradlew assembleDebug"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
