@@ -11,6 +11,9 @@ const OFF_ROUTE_M = 40;
 const BACK_ON_M = 25;
 const MAX_ACCURACY = 50;
 const REROUTE_THROTTLE = 15000;
+const WATCHDOG_INTERVAL = 5000;  // ms between checks on the wake lock and GPS
+const GPS_STALE = 30000;         // ms of GPS silence before restarting it
+const RESUME_WITHIN = 30 * 60000; // ms after which an interrupted drive is forgotten
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -339,22 +342,101 @@ function speak(text, force) {
 }
 function updateMuteBtn() { $('btn-mute').textContent = muted ? 'Muted' : 'Voice on'; }
 
-/* ---------------- wake lock ---------------- */
-async function requestWakeLock() {
-  try {
-    if ('wakeLock' in navigator && document.visibilityState === 'visible') {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
-    }
-  } catch { /* not supported or refused */ }
+/* ---------------- keeping navigation alive ---------------- */
+const navActive = () => !!nav && !nav.arrived;
+
+function notice(text) {
+  $('notice').textContent = text;
+  $('notice').classList.toggle('hidden', !text);
 }
-function releaseWakeLock() { try { wakeLock?.release(); } catch {} wakeLock = null; }
-document.addEventListener('visibilitychange', () => {
-  if (nav && document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
+
+// Older iPhones accept a wake lock in home-screen apps but ignore it (fixed in iOS 18.4).
+function wakeLockIgnored() {
+  const v = navigator.userAgent.match(/(?:iPhone )?OS (\d+)_(\d+)/);
+  return !!(navigator.standalone && v && (+v[1] < 18 || (+v[1] === 18 && +v[2] < 4)));
+}
+function warnScreenMayLock() {
+  if (!navActive() || nav.warnedScreen) return;
+  nav.warnedScreen = true;
+  notice('This phone may turn the screen off. Turn off Low Power Mode and set Auto-Lock / Screen timeout to its longest setting. Tap to hide.');
+}
+
+let wakeLockPending = false;
+async function requestWakeLock() {
+  if (!navActive() || wakeLock || wakeLockPending || document.visibilityState !== 'visible') return;
+  if (!('wakeLock' in navigator) || wakeLockIgnored()) warnScreenMayLock();
+  if (!('wakeLock' in navigator)) return;
+  wakeLockPending = true;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!navActive()) { lock.release().catch(() => {}); return; } // ended while we were waiting
+    wakeLock = lock;
+    // The system can drop the lock at any time; the watchdog asks for it again.
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  } catch {
+    if (document.visibilityState === 'visible') warnScreenMayLock();
+  } finally { wakeLockPending = false; }
+}
+function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = null; }
+
+// Phones pause GPS and drop the wake lock while the app is in the background.
+function onForeground() {
+  if (!navActive() || document.visibilityState !== 'visible') return;
+  requestWakeLock();
+  if (!nav.sim) watchGps();
+}
+document.addEventListener('visibilitychange', onForeground);
+window.addEventListener('pageshow', (e) => { if (e.persisted) onForeground(); });
+
+setInterval(() => {
+  if (!navActive() || document.visibilityState !== 'visible') return;
+  requestWakeLock();
+  if (!nav.sim && !nav.gpsDenied && nav.watchId != null && Date.now() - nav.gpsHeard > GPS_STALE) watchGps();
+}, WATCHDOG_INTERVAL);
+
+// Remember the drive so it can carry on if the phone closes or reloads the app.
+function saveSession() {
+  if (!navActive() || nav.sim) return;
+  try {
+    localStorage.setItem('navSession', JSON.stringify({
+      id: route.id, progress: nav.progress, located: nav.lastSeg != null,
+      lastTs: nav.lastTs, startTime: nav.startTime, savedAt: Date.now(),
+    }));
+  } catch { /* storage full or blocked */ }
+}
+function clearSession() { try { localStorage.removeItem('navSession'); } catch { /* blocked */ } }
+function loadSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem('navSession'));
+    if (s && Date.now() - s.savedAt < RESUME_WITHIN && Number.isFinite(s.progress)
+      && data.routes.some((r) => r.id === s.id)) return s;
+  } catch { /* unreadable */ }
+  clearSession();
+  return null;
+}
+
+// Browsers only allow speech after a tap, so a resumed drive needs one.
+function askForVoiceTap() {
+  notice('Navigation resumed. Tap the screen once to turn the voice back on.');
+  document.addEventListener('click', () => {
+    if (!navActive()) return;
+    notice('');
+    speak('Navigation resumed');
+  }, { once: true });
+}
+
+// The back button or gesture asks first instead of closing the app mid-drive.
+function guardBack() { if (!history.state?.nav) history.pushState({ nav: true }, ''); }
+function unguardBack() {
+  $('confirm-end').classList.add('hidden');
+  if (history.state?.nav) history.back();
+}
+window.addEventListener('popstate', () => {
+  if (navActive() && !history.state?.nav) $('confirm-end').classList.remove('hidden');
 });
 
 /* ---------------- navigation ---------------- */
-function startNav(sim) {
+function startNav(sim, saved) {
   if (!route) return;
   stopNav();
   nav = {
@@ -362,6 +444,16 @@ function startNav(sim) {
     lastReroute: 0, announced: route.steps.map(() => ({ far: false, near: false })),
     startTime: Date.now(), arrived: false, speedMult: 1, lastFix: null,
   };
+  clearSession();
+  if (saved) {
+    nav.progress = Math.max(0, Math.min(route._len, saved.progress));
+    nav.lastSeg = saved.located ? segAtAlong(route, nav.progress) : null;
+    nav.lastTs = saved.lastTs;
+    nav.startTime = saved.startTime;
+  }
+  saveSession();
+  guardBack();
+  notice('');
   clearOverlays();
   setSource('reroute', null);
   $('offroute').classList.add('hidden');
@@ -385,11 +477,13 @@ function startNav(sim) {
     el.innerHTML = '<svg viewBox="0 0 44 44" width="44" height="44"><circle cx="22" cy="22" r="20" fill="rgba(26,115,232,.18)"/><path d="M22 6 L34 34 L22 27 L10 34 Z" fill="#1a73e8" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
     userMarker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' });
   }
-  userMarker.setLngLat(route.geometry[0]).addTo(map);
+  const at = pointAtAlong(route, nav.progress);
+  const seg = segAtAlong(route, nav.progress);
+  userMarker.setLngLat(at).addTo(map);
   map.setPadding({ top: Math.round(window.innerHeight * 0.35), bottom: 80, left: 0, right: 0 });
-  map.jumpTo({ center: route.geometry[0], ...navView(), bearing: bearing(route.geometry[0], route.geometry[1]) });
-  setSource('driven', null);
-  setSource('remaining', route.geometry);
+  map.jumpTo({ center: at, ...navView(), bearing: bearing(route.geometry[seg], route.geometry[seg + 1]) });
+  setSource('driven', nav.progress > 0 ? coordsBetween(route, 0, nav.progress) : null);
+  setSource('remaining', coordsBetween(route, nav.progress, route._len));
   renderBanner();
   requestWakeLock();
   if (sim) startSim();
@@ -401,6 +495,8 @@ function stopNav() {
   if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
   if (nav.simTimer) clearInterval(nav.simTimer);
   nav = null;
+  clearSession();
+  unguardBack();
   releaseWakeLock();
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   userMarker?.remove();
@@ -420,10 +516,26 @@ function startGps() {
   }
   if (!window.isSecureContext) gpsMessage('Location needs a secure (https) page.');
   else gpsMessage('Waiting for GPS…');
+  watchGps();
+}
+
+// Start listening for GPS, replacing any existing listener that may have gone quiet.
+function watchGps() {
+  if (!('geolocation' in navigator)) return;
+  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  nav.gpsHeard = Date.now();
   nav.watchId = navigator.geolocation.watchPosition(
-    (pos) => { if (nav && !nav.sim) { gpsMessage(''); onPosition(pos); } },
+    (pos) => {
+      if (!nav || nav.sim) return;
+      nav.gpsHeard = Date.now();
+      nav.gpsDenied = false;
+      gpsMessage('');
+      onPosition(pos);
+    },
     (err) => {
       if (!nav) return;
+      nav.gpsHeard = Date.now();
+      nav.gpsDenied = err.code === 1;
       if (err.code === 1) {
         gpsMessage('Location permission denied. Allow location for this site (iPhone: Settings > Privacy & Security > Location Services > Safari Websites), then try again.');
       } else if (err.code === 2) {
@@ -472,6 +584,8 @@ function onPosition(pos) {
     }
     if (nav.offRoute) maybeReroute(here);
   }
+
+  saveSession();
 
   // Marker and camera.
   const heading = gpsHeading != null ? gpsHeading : bearing(route.geometry[s.seg], route.geometry[s.seg + 1]);
@@ -550,6 +664,8 @@ async function maybeReroute(here) {
 
 function arrive() {
   nav.arrived = true;
+  clearSession();
+  unguardBack();
   const mins = Math.max(1, Math.round((Date.now() - nav.startTime) / 60000));
   const wasSim = nav.sim;
   speak('You have arrived');
@@ -590,6 +706,9 @@ function bindUi() {
   $('btn-start').addEventListener('click', () => { speak('Starting route', true); startNav(false); });
   $('btn-preview').addEventListener('click', () => { speak('Starting route', true); startNav(true); });
   $('btn-end').addEventListener('click', () => { stopNav(); openRoute(route.id); });
+  $('btn-confirm-end').addEventListener('click', () => { stopNav(); openRoute(route.id); });
+  $('btn-keep-going').addEventListener('click', () => { $('confirm-end').classList.add('hidden'); guardBack(); });
+  $('notice').addEventListener('click', () => notice(''));
   $('btn-done').addEventListener('click', () => { $('arrived').classList.add('hidden'); stopNav(); show('home'); renderHome(); });
   $('btn-recentre').addEventListener('click', () => {
     if (!nav) return;
@@ -656,6 +775,17 @@ async function main() {
     if (ok) {
       try { await mapReady; startNav(true); } catch { /* map failed */ }
     }
+    return;
+  }
+  const saved = loadSession();
+  if (saved && await openRoute(saved.id, { skipFit: true })) {
+    try {
+      await mapReady;
+      // The user may have gone back or picked another route while the map loaded.
+      if (nav || route.id !== saved.id || $('overview').classList.contains('hidden')) return;
+      startNav(false, saved);
+      askForVoiceTap();
+    } catch { /* map failed */ }
   }
 }
 

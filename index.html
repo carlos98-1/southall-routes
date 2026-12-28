@@ -58,6 +58,7 @@
     <div id="then" class="then hidden"></div>
     <div id="offroute" class="offroute hidden">Off route. Head back to the blue line.</div>
     <div id="gps-msg" class="gps-msg hidden"></div>
+    <div id="notice" class="gps-msg hidden" role="status"></div>
     </div>
     <div class="side-btns">
       <button id="btn-mute" class="btn pill" aria-label="Toggle voice">Voice on</button>
@@ -72,6 +73,15 @@
       <button id="btn-end" class="btn danger">End</button>
     </div>
   </section>
+
+  <!-- CONFIRM END -->
+  <div id="confirm-end" class="modal hidden">
+    <div class="modal-box">
+      <h2>End navigation?</h2>
+      <button id="btn-keep-going" class="btn primary">Keep going</button>
+      <button id="btn-confirm-end" class="btn danger">End</button>
+    </div>
+  </div>
 
   <!-- ARRIVED -->
   <div id="arrived" class="modal hidden">
